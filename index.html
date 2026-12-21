@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Where Greater Paris Is Green</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Summer 2026 vegetation from Sentinel-2 against building cover from Overture Maps, in 350 m hexagons across the Métropole du Grand Paris.">
+<meta name="description" content="Summer 2026 vegetation from Sentinel-2 against building cover from Overture Maps, in hexagons down to 130 m across the Métropole du Grand Paris.">
 <link href="maplibre-gl.css" rel="stylesheet">
 <script src="maplibre-gl.js"></script>
 <script src="pmtiles.js"></script>
@@ -182,7 +182,8 @@
     <summary>How this map was made</summary>
     <p><b>Green</b> is the share of each hexagon's land where summer vegetation is dense enough to show clearly from space (NDVI of 0.4 or more): trees, lawns, parks, cemeteries, gardens and green roofs, public or private. It comes from a median of the clearest Sentinel-2 scenes from June to August 2026, at 10 m.</p>
     <p><b>Buildings</b> is the share of the hexagon's land covered by building footprints, from Overture Maps. Mapped rivers, lakes and canals are left out of both shares.</p>
-    <p>Each hexagon is about 350 m across (H3 resolution 9); zoomed out, the map uses 900 m hexagons. The three classes on each axis are thirds of all hexagons: green breaks at 28% and 50%, building breaks at 14% and 24%.</p>
+    <p>Zoomed all the way in, each hexagon is about 130 m across (H3 resolution 10); further out, the map switches to 350 m and then 900 m hexagons. At 130 m, building footprints are split across the hexagons they overlap, since a large building can be nearly the size of one.</p>
+    <p>The three classes on each axis are thirds of the hexagons at each size. At 350 m, green breaks at 28% and 50% and building breaks at 14% and 24%; at 130 m, they are 24% and 53%, and 12% and 25%.</p>
     <p>The 12e and 16e rank greenest in Paris because they include the Bois de Vincennes and the Bois de Boulogne.</p>
   </details>
 
