@@ -1,0 +1,411 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where Greater Paris Is Green</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Summer 2026 vegetation from Sentinel-2 against building cover from Overture Maps, in 350 m hexagons across the Métropole du Grand Paris.">
+<link href="maplibre-gl.css" rel="stylesheet">
+<script src="maplibre-gl.js"></script>
+<script src="pmtiles.js"></script>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<style>
+  html, body { margin: 0; height: 100%; font-family: Inter, system-ui, sans-serif; color: #222; overflow: hidden; }
+  .map { position: absolute; inset: 0; }
+  #map2 { visibility: hidden; clip-path: inset(0 0 0 50%); }
+  body.compare #map2 { visibility: visible; }
+  .panel {
+    position: absolute; top: 16px; left: 16px; width: 316px; max-width: calc(100% - 32px); max-height: calc(100% - 32px);
+    overflow-y: auto; box-sizing: border-box; z-index: 3;
+    background: rgba(255,255,255,0.97); border-radius: 6px; padding: 18px 20px 14px; box-shadow: 0 1px 6px rgba(0,0,0,0.15);
+  }
+  .kicker { font-size: 10px; font-weight: 600; letter-spacing: 0.18em; color: #3d7a2c; text-transform: uppercase; }
+  h1 { font-family: Newsreader, Georgia, serif; font-weight: 500; font-size: 27px; line-height: 1.1; margin: 6px 0 4px; }
+  .sub { font-family: Newsreader, Georgia, serif; font-style: italic; font-size: 14px; color: #555; margin: 0 0 12px; }
+  .headline { font-size: 12.5px; line-height: 1.45; margin: 0 0 14px; }
+  .headline b { font-weight: 600; }
+  .views { display: flex; gap: 6px; margin-bottom: 14px; }
+  .views button { flex: 1; border: 1px solid #ccc; background: #fff; border-radius: 14px; padding: 5px 8px;
+                  font: 600 11.5px Inter, sans-serif; color: #444; cursor: pointer; }
+  .views button.on { background: #26401e; border-color: #26401e; color: #fff; }
+  .legend-title { font-size: 10px; font-weight: 600; letter-spacing: 0.14em; color: #555; margin-bottom: 8px; text-transform: uppercase; }
+  .bivar { display: flex; gap: 10px; align-items: center; }
+  .grid { display: grid; grid-template-columns: repeat(3, 30px); grid-template-rows: repeat(3, 30px); gap: 2px; }
+  .cell { border-radius: 2px; cursor: pointer; transition: opacity .15s; }
+  .cell.off { opacity: 0.18; }
+  .cell:hover { outline: 2px solid #222; outline-offset: 1px; }
+  .axis-y { writing-mode: vertical-rl; transform: rotate(180deg); font-size: 10.5px; color: #555; text-align: center; }
+  .axis-x { font-size: 10.5px; color: #555; margin: 4px 0 0 24px; }
+  .corners { font-size: 11px; line-height: 1.5; color: #444; }
+  .corners span { display: inline-block; width: 9px; height: 9px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .ramp { margin: 2px 0 12px; }
+  .ramp .bar { height: 10px; border-radius: 2px; }
+  .ramp .ticks { display: flex; justify-content: space-between; font-size: 10px; color: #666; margin-top: 3px; }
+  .ramp .name { font-size: 11.5px; margin-bottom: 4px; }
+  #legend-compare { display: none; }
+  body.compare #legend-compare { display: block; }
+  body.compare #legend-both { display: none; }
+  .hint { font-size: 11px; color: #777; margin-top: 10px; }
+  details { margin-top: 12px; border-top: 1px solid #eee; padding-top: 8px; font-size: 11.5px; color: #444; }
+  details summary { cursor: pointer; font-weight: 600; color: #444; font-size: 11.5px; }
+  .ranks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 14px; margin-top: 8px; }
+  .ranks h3 { grid-column: 1 / -1; margin: 8px 0 0; font-size: 10px; letter-spacing: 0.12em; text-transform: uppercase; color: #666; font-weight: 600; }
+  .ranks ol { margin: 0; padding-left: 16px; }
+  .ranks li { margin: 2px 0; cursor: pointer; line-height: 1.3; }
+  .ranks li:hover .nm { text-decoration: underline; }
+  .ranks .pc { color: #777; font-size: 10.5px; display: block; }
+  .ranks .col-title { font-size: 11px; font-weight: 600; margin-top: 2px; }
+  .about p { margin: 6px 0; line-height: 1.45; }
+  .credits { font-size: 10px; color: #777; }
+  .credits a { color: #777; }
+  .swipe { position: absolute; top: 0; bottom: 0; left: 50%; width: 0; z-index: 2; display: none; }
+  body.compare .swipe { display: block; }
+  .swipe .line { position: absolute; top: 0; bottom: 0; left: -1.5px; width: 3px; background: #fff; box-shadow: 0 0 4px rgba(0,0,0,0.4); }
+  .swipe .knob { position: absolute; top: 50%; left: -18px; width: 36px; height: 36px; margin-top: -18px; border-radius: 50%;
+                 background: #fff; box-shadow: 0 1px 5px rgba(0,0,0,0.35); cursor: ew-resize; touch-action: none;
+                 display: flex; align-items: center; justify-content: center; font-size: 15px; color: #444; user-select: none; }
+  .tag { position: absolute; top: 16px; z-index: 2; background: rgba(255,255,255,0.95); border-radius: 12px; padding: 4px 10px;
+         font: 600 11px Inter, sans-serif; color: #333; box-shadow: 0 1px 4px rgba(0,0,0,0.15); display: none; white-space: nowrap; }
+  body.compare .tag { display: block; }
+  #tag-left { transform: translateX(calc(-100% - 12px)); }
+  #tag-right { transform: translateX(12px); }
+  .maplibregl-popup-content { font-family: Inter, sans-serif; font-size: 12px; padding: 10px 12px; line-height: 1.45; }
+  .maplibregl-popup-content b { font-weight: 600; }
+  .maplibregl-popup-content .cls { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .maplibregl-popup-content .area { color: #666; font-size: 11px; border-top: 1px solid #eee; margin-top: 6px; padding-top: 5px; }
+  .toggle { display: none; }
+  @media (max-width: 600px) {
+    .panel { top: auto; bottom: 0; left: 0; right: 0; width: auto; max-width: none; max-height: 50vh;
+             border-radius: 12px 12px 0 0; padding: 12px 16px 10px; }
+    .kicker { font-size: 9px; }
+    h1 { font-size: 20px; margin: 4px 0 8px; padding-right: 90px; }
+    .sub { display: none; }
+    .headline { font-size: 12px; margin-bottom: 10px; }
+    .toggle { display: block; position: absolute; top: 10px; right: 12px; border: 0; background: #f1f1f1;
+              border-radius: 14px; padding: 4px 10px; font: 600 11px Inter, sans-serif; color: #444; }
+    .panel.collapsed .body { display: none; }
+    .panel.collapsed h1 { margin-bottom: 0; }
+    .tag { top: 10px; }
+    .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: var(--panel-h, 0px); }
+    .swipe .knob { top: calc((100% - var(--panel-h, 0px)) / 2); }
+  }
+</style>
+</head>
+<body>
+<div id="map" class="map"></div>
+<div id="map2" class="map"></div>
+<div class="swipe" id="swipe"><div class="line"></div><div class="knob" id="knob" role="slider" aria-label="Drag to compare green and building maps" tabindex="0">&#8596;</div></div>
+<div class="tag" id="tag-left">Green</div>
+<div class="tag" id="tag-right">Buildings</div>
+
+<div class="panel" id="panel">
+  <button class="toggle" id="toggle" aria-expanded="true">Hide legend</button>
+  <div class="kicker">Greater Paris · Summer 2026</div>
+  <h1>Where Greater Paris Is Green</h1>
+  <div class="body">
+  <p class="sub">Summer vegetation seen from space, against how much land is under buildings</p>
+  <p class="headline">Across the Métropole, <b>42%</b> of land is green in summer and <b>20%</b> is under buildings. Inside Paris, the 2e is just <b>3.6%</b> green; the 12e, with the Bois de Vincennes, is <b>56%</b>.</p>
+
+  <div class="views" role="group" aria-label="Map view">
+    <button id="v-both" class="on" aria-pressed="true">Both together</button>
+    <button id="v-compare" aria-pressed="false">Swipe to compare</button>
+  </div>
+
+  <div id="legend-both">
+    <div class="legend-title">Green and buildings, per hexagon</div>
+    <div class="bivar">
+      <div class="axis-y">More buildings &rarr;</div>
+      <div>
+        <div class="grid" id="grid"></div>
+        <div class="axis-x">More green &rarr;</div>
+      </div>
+      <div class="corners">
+        <div><span style="background:#7a7a7a"></span>Dense and gray</div>
+        <div><span style="background:#26401e"></span>Dense and leafy</div>
+        <div><span style="background:#4f9d3a"></span>Green and open</div>
+        <div><span style="background:#eeeeee;outline:1px solid #ccc"></span>Little of either</div>
+      </div>
+    </div>
+    <div class="hint">Tap a square to turn it on or off. Tap a hexagon for details.</div>
+  </div>
+
+  <div id="legend-compare">
+    <div class="ramp">
+      <div class="name"><b>Left:</b> share of land that is green</div>
+      <div class="bar" style="background:linear-gradient(90deg,#eeeeee 0%,#c0daa9 33%,#4f9d3a 59%,#2e6b24 100%)"></div>
+      <div class="ticks"><span>0%</span><span>25%</span><span>50%</span><span>85%+</span></div>
+    </div>
+    <div class="ramp">
+      <div class="name"><b>Right:</b> share of land under buildings</div>
+      <div class="bar" style="background:linear-gradient(90deg,#eeeeee 0%,#b7b7b7 25%,#7a7a7a 43%,#333333 100%)"></div>
+      <div class="ticks"><span>0%</span><span>15%</span><span>25%</span><span>55%+</span></div>
+    </div>
+    <div class="hint">Drag the handle to swipe between the two maps. Tap a hexagon for details.</div>
+  </div>
+
+  <details id="rank-box" open>
+    <summary>Greenest and least green</summary>
+    <div class="ranks" id="ranks"></div>
+  </details>
+
+  <details class="about">
+    <summary>How this map was made</summary>
+    <p><b>Green</b> is the share of each hexagon's land where summer vegetation is dense enough to show clearly from space (NDVI of 0.4 or more): trees, lawns, parks, cemeteries, gardens and green roofs, public or private. It comes from a median of the clearest Sentinel-2 scenes from June to August 2026, at 10 m.</p>
+    <p><b>Buildings</b> is the share of the hexagon's land covered by building footprints, from Overture Maps. Mapped rivers, lakes and canals are left out of both shares.</p>
+    <p>Each hexagon is about 350 m across (H3 resolution 9); zoomed out, the map uses 900 m hexagons. The three classes on each axis are thirds of all hexagons: green breaks at 28% and 50%, building breaks at 14% and 24%.</p>
+    <p>The 12e and 16e rank greenest in Paris because they include the Bois de Vincennes and the Bois de Boulogne.</p>
+  </details>
+
+  <details class="credits" id="credits">
+    <summary>Sources</summary>
+    Imagery: contains modified Copernicus Sentinel data 2026. Buildings and water: © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap contributors</a>, <a href="https://overturemaps.org" target="_blank" rel="noopener">Overture Maps Foundation</a> (ODbL). Boundaries and population: <a href="https://geo.api.gouv.fr" target="_blank" rel="noopener">geo.api.gouv.fr</a> (IGN, INSEE). Basemap: OpenFreeMap, OpenStreetMap contributors. Map by Deron Bennett.
+  </details>
+  </div>
+</div>
+
+<script>
+const CELLS = [
+  { id: "3-1", color: "#7a7a7a", label: "Dense and gray" },
+  { id: "3-2", color: "#4a583e", label: "Dense, some green" },
+  { id: "3-3", color: "#26401e", label: "Dense and leafy" },
+  { id: "2-1", color: "#b7b7b7", label: "Some buildings, little green" },
+  { id: "2-2", color: "#899d77", label: "Mixed" },
+  { id: "2-3", color: "#3d7a2c", label: "Green with some buildings" },
+  { id: "1-1", color: "#eeeeee", label: "Little of either" },
+  { id: "1-2", color: "#c0daa9", label: "Some green, few buildings" },
+  { id: "1-3", color: "#4f9d3a", label: "Green and open" }
+];
+const CELL = Object.fromEntries(CELLS.map(c => [c.id, c]));
+const GREEN_RAMP = ["interpolate", ["linear"], ["get", "green_pct"], 0, "#eeeeee", 28, "#c0daa9", 50, "#4f9d3a", 85, "#2e6b24"];
+const BUILT_RAMP = ["interpolate", ["linear"], ["get", "built_pct"], 0, "#eeeeee", 14, "#b7b7b7", 24, "#7a7a7a", 55, "#333333"];
+
+// Five greenest and least green, from area_stats.csv: [name, green %, building %, m² of vegetation per resident, bbox]
+const RANKS = {"arr_top":[["Paris 12e",56.3,14.5,64.9,[2.3645,48.8168,2.4699,48.8533]],["Paris 16e",55.2,18.9,53.9,[2.2242,48.8339,2.3017,48.8804]],["Paris 14e",31.5,33.1,12.9,[2.3013,48.8158,2.3446,48.8436]],["Paris 19e",30.3,32.4,11.2,[2.3647,48.872,2.4108,48.9021]],["Paris 20e",30.0,33.6,9.7,[2.3769,48.8466,2.4163,48.8784]]],"arr_bottom":[["Paris 2e",3.6,62.1,1.8,[2.328,48.8634,2.3543,48.872]],["Paris 9e",6.1,58.9,2.3,[2.3259,48.8696,2.3499,48.8846]],["Paris 3e",9.0,57.0,3.3,[2.3502,48.8558,2.3685,48.8693]],["Paris 10e",11.5,50.5,3.9,[2.3479,48.8675,2.3769,48.8844]],["Paris 11e",14.2,51.6,3.7,[2.3639,48.8481,2.3992,48.872]]],"com_top":[["Ville-d'Avray",87.7,7.4,287.6,[2.1507,48.8123,2.201,48.8306]],["Marnes-la-Coquette",85.0,3.6,1658.8,[2.1503,48.8188,2.1874,48.8385]],["Marolles-en-Brie",76.6,6.6,732.5,[2.5344,48.7223,2.5734,48.7546]],["Vaucresson",76.4,10.3,280.3,[2.1457,48.8214,2.1826,48.8517]],["La Queue-en-Brie",76.3,5.2,582.5,[2.5554,48.755,2.6157,48.7989]]],"com_bottom":[["Charenton-le-Pont",18.1,29.9,10.6,[2.3901,48.8162,2.42,48.8296]],["Drancy",18.7,24.1,20.0,[2.4135,48.9104,2.4757,48.9396]],["Le Bourget",19.1,25.8,24.9,[2.4125,48.9293,2.4449,48.9463]],["Levallois-Perret",19.2,40.4,6.5,[2.2711,48.8856,2.3038,48.9036]],["Paray-Vieille-Poste",19.2,10.6,141.3,[2.3439,48.7017,2.3715,48.7461]]]};
+
+const protocol = new pmtiles.Protocol();
+maplibregl.addProtocol("pmtiles", protocol.tile);
+const STYLE = "https://tiles.openfreemap.org/styles/positron";
+const mobile = window.matchMedia("(max-width: 600px)");
+// Open on the whole Métropole, clear of the panel (left on desktop, bottom sheet on phones)
+const START = { bounds: [[2.13, 48.63], [2.64, 49.03]], fitBoundsOptions: { padding: mobile.matches
+  ? { top: 20, bottom: document.getElementById("panel").offsetHeight + 20, left: 10, right: 10 } : { top: 30, bottom: 30, left: 360, right: 60 } } };
+
+function makeMap(id, interactiveControls) {
+  const m = new maplibregl.Map({
+    container: id, style: STYLE, ...START, minZoom: 8, maxZoom: 16,
+    maxBounds: [[1.4, 47.9], [3.35, 49.45]],
+    attributionControl: interactiveControls ? { compact: true, customAttribution: "Copernicus Sentinel data 2026 · Overture Maps · OpenStreetMap" } : false
+  });
+  m.on("styleimagemissing", e => { if (!m.hasImage(e.id)) m.addImage(e.id, { width: 1, height: 1, data: new Uint8Array(4) }); });
+  m.addControl(new maplibregl.NavigationControl({ showCompass: false }), "top-right");
+  m.addControl(new maplibregl.ScaleControl({ unit: "metric" }), "bottom-right");
+  // On phones, start with the credits line folded into its (i) button
+  if (mobile.matches) m.on("load", () => m.getContainer().querySelector(".maplibregl-ctrl-attrib")?.classList.remove("maplibregl-compact-show"));
+  return m;
+}
+
+// Layers shared by both maps: hexes (passed in), water, outlines from faint to bold, then labels
+function addLayers(m, hexLayers) {
+  m.addSource("g", { type: "vector", url: "pmtiles://green_hex.pmtiles" });
+  const style = m.getStyle();
+  // The basemap's own town and suburb names would double up with ours
+  style.layers.filter(l => l.type === "symbol" && l["source-layer"] === "place").forEach(l => m.setLayoutProperty(l.id, "visibility", "none"));
+  const firstLabel = style.layers.find(l => l.type === "symbol")?.id;
+  hexLayers.forEach(l => m.addLayer({ ...l, source: "g", "source-layer": "hex" }, firstLabel));
+  m.addLayer({ id: "g-water", type: "fill", source: "g", "source-layer": "water", paint: { "fill-color": "#a9cbe4" } }, firstLabel);
+  m.addLayer({ id: "areas-hit", type: "fill", source: "g", "source-layer": "areas", paint: { "fill-opacity": 0 } }, firstLabel);
+  m.addLayer({ id: "communes", type: "line", source: "g", "source-layer": "areas", filter: ["==", ["get", "kind"], "commune"],
+    paint: { "line-color": "#ffffff", "line-opacity": 0.75, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.4, 13, 1] } }, firstLabel);
+  m.addLayer({ id: "arrondissements", type: "line", source: "g", "source-layer": "areas", filter: ["==", ["get", "kind"], "arrondissement"],
+    paint: { "line-color": "#ffffff", "line-opacity": 0.95, "line-width": ["interpolate", ["linear"], ["zoom"], 9, 0.6, 13, 1.6] } }, firstLabel);
+  m.addLayer({ id: "metropole", type: "line", source: "g", "source-layer": "boundary",
+    paint: { "line-color": "#555555", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1, 13, 2] } }, firstLabel);
+  m.addLayer({ id: "paris-casing", type: "line", source: "g", "source-layer": "paris",
+    paint: { "line-color": "#ffffff", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 4, 13, 7] } }, firstLabel);
+  m.addLayer({ id: "paris-edge", type: "line", source: "g", "source-layer": "paris",
+    paint: { "line-color": "#1d1d1d", "line-width": ["interpolate", ["linear"], ["zoom"], 9, 1.8, 13, 3.2] } }, firstLabel);
+  m.addLayer({ id: "hover", type: "line", source: "g", "source-layer": "hex", filter: ["==", ["get", "h3"], ""],
+    paint: { "line-color": "#111111", "line-width": 1.6 } });
+  const halo = { "text-halo-color": "rgba(255,255,255,0.9)", "text-halo-width": 1.4 };
+  m.addLayer({ id: "label-communes", type: "symbol", source: "g", "source-layer": "labels", minzoom: 10.3,
+    filter: ["==", ["get", "kind"], "commune"],
+    layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Regular"], "symbol-sort-key": ["-", ["get", "population"]],
+              "text-size": ["interpolate", ["linear"], ["zoom"], 10.3, 10.5, 13, 13], "text-max-width": 7 },
+    paint: { "text-color": "#3a3a3a", ...halo } });
+  m.addLayer({ id: "label-arr", type: "symbol", source: "g", "source-layer": "labels", minzoom: 11,
+    filter: ["==", ["get", "kind"], "arrondissement"],
+    layout: { "text-field": ["get", "label"], "text-font": ["Noto Sans Bold"], "text-allow-overlap": true,
+              "text-size": ["interpolate", ["linear"], ["zoom"], 11, 12, 14, 17] },
+    paint: { "text-color": "#1d1d1d", ...halo } });
+  m.addSource("paris-name", { type: "geojson", data: { type: "Feature", properties: {}, geometry: { type: "Point", coordinates: [2.3405, 48.8625] } } });
+  m.addLayer({ id: "label-paris", type: "symbol", source: "paris-name", maxzoom: 11,
+    layout: { "text-field": "PARIS", "text-font": ["Noto Sans Bold"], "text-letter-spacing": 0.25, "text-allow-overlap": true,
+              "text-size": ["interpolate", ["linear"], ["zoom"], 8, 12, 11, 20] },
+    paint: { "text-color": "#1d1d1d", "text-halo-color": "rgba(255,255,255,0.95)", "text-halo-width": 2 } });
+}
+
+const hexFill = (id, filter, color) => ({ id, type: "fill", filter,
+  paint: { "fill-color": color, "fill-outline-color": color, "fill-opacity": 0.92 } });
+
+// Main map: one layer per class (fast legend toggles) plus a green-only layer for the swipe view
+const map = makeMap("map", true);
+map.on("load", () => {
+  // Phones: refit once fonts have settled the bottom sheet's real height
+  if (mobile.matches) map.fitBounds(START.bounds, { padding: { top: 20, left: 10, right: 10,
+    bottom: document.getElementById("panel").offsetHeight + 20 }, duration: 0 });
+  addLayers(map, [
+    ...CELLS.map(c => hexFill("hex-" + c.id, ["==", ["get", "bivar"], c.id], c.color)),
+    { ...hexFill("hex-green", ["!=", ["get", "bivar"], ""], GREEN_RAMP), layout: { visibility: "none" } }
+  ]);
+});
+const BIVAR_IDS = CELLS.map(c => "hex-" + c.id);
+
+// Second map, created on first swipe: building share only
+let map2 = null, compare = false, syncing = false;
+function link(a, b) {
+  a.on("move", () => {
+    if (syncing) return;
+    syncing = true;
+    b.jumpTo({ center: a.getCenter(), zoom: a.getZoom(), bearing: a.getBearing(), pitch: a.getPitch() });
+    syncing = false;
+  });
+}
+function ensureMap2() {
+  if (map2) return;
+  map2 = makeMap("map2", true);
+  map2.jumpTo({ center: map.getCenter(), zoom: map.getZoom() });
+  map2.on("load", () => { addLayers(map2, [hexFill("hex-built", ["!=", ["get", "bivar"], ""], BUILT_RAMP)]); wireHover(map2, ["hex-built"]); });
+  link(map, map2); link(map2, map);
+  map2.on("click", e => popup(map2, e, ["hex-built"]));
+}
+
+// Swipe handle
+const swipe = document.getElementById("swipe"), knob = document.getElementById("knob");
+let swipeX = null;
+function setSwipe(x) {
+  const w = window.innerWidth;
+  swipeX = Math.max(40, Math.min(w - 40, x));
+  swipe.style.left = swipeX + "px";
+  document.getElementById("map2").style.clipPath = `inset(0 0 0 ${swipeX}px)`;
+  document.getElementById("tag-left").style.left = swipeX + "px";
+  document.getElementById("tag-right").style.left = swipeX + "px";
+}
+function defaultSwipe() {
+  const panel = document.getElementById("panel");
+  const left = mobile.matches ? 0 : panel.offsetLeft + panel.offsetWidth;
+  return left + (window.innerWidth - left) / 2;
+}
+knob.addEventListener("pointerdown", e => {
+  knob.setPointerCapture(e.pointerId);
+  const move = ev => setSwipe(ev.clientX);
+  const up = () => { knob.removeEventListener("pointermove", move); knob.removeEventListener("pointerup", up); };
+  knob.addEventListener("pointermove", move); knob.addEventListener("pointerup", up);
+});
+knob.addEventListener("keydown", e => {
+  if (e.key === "ArrowLeft") setSwipe(swipeX - 30);
+  if (e.key === "ArrowRight") setSwipe(swipeX + 30);
+});
+window.addEventListener("resize", () => { if (compare) setSwipe(Math.min(swipeX, window.innerWidth - 40)); });
+
+function setView(c) {
+  compare = c;
+  document.body.classList.toggle("compare", c);
+  document.getElementById("v-both").classList.toggle("on", !c);
+  document.getElementById("v-compare").classList.toggle("on", c);
+  document.getElementById("v-both").setAttribute("aria-pressed", String(!c));
+  document.getElementById("v-compare").setAttribute("aria-pressed", String(c));
+  BIVAR_IDS.forEach(id => map.setLayoutProperty(id, "visibility", c || hidden.has(id.slice(4)) ? "none" : "visible"));
+  map.setLayoutProperty("hex-green", "visibility", c ? "visible" : "none");
+  closePopups();
+  if (c) { ensureMap2(); map2.resize(); setSwipe(swipeX ?? defaultSwipe()); }
+  syncPanel();
+}
+document.getElementById("v-both").onclick = () => setView(false);
+document.getElementById("v-compare").onclick = () => setView(true);
+
+// Legend: 3 x 3 squares, each one turns its class on or off
+const hidden = new Set();
+const grid = document.getElementById("grid");
+CELLS.forEach(c => {
+  const d = document.createElement("div");
+  d.className = "cell"; d.style.background = c.color; d.title = c.label;
+  d.setAttribute("role", "button"); d.setAttribute("aria-label", c.label); d.tabIndex = 0;
+  const flip = () => {
+    hidden.has(c.id) ? hidden.delete(c.id) : hidden.add(c.id);
+    d.classList.toggle("off", hidden.has(c.id));
+    if (!compare) map.setLayoutProperty("hex-" + c.id, "visibility", hidden.has(c.id) ? "none" : "visible");
+  };
+  d.onclick = flip;
+  d.onkeydown = e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); flip(); } };
+  if (c.id === "1-1") d.style.boxShadow = "inset 0 0 0 1px #ccc";
+  grid.appendChild(d);
+});
+
+// Rankings: click a name to fly there
+const ranks = document.getElementById("ranks");
+const list = (title, rows) => {
+  const div = document.createElement("div");
+  div.innerHTML = `<div class="col-title">${title}</div>`;
+  const ol = document.createElement("ol");
+  rows.forEach(r => {
+    const li = document.createElement("li");
+    li.innerHTML = `<span class="nm"></span><span class="pc">${r[1].toFixed(1)}% green · ${r[2].toFixed(0)}% built</span>`;
+    li.querySelector(".nm").textContent = r[0].replace("Paris ", "");
+    li.onclick = () => { map.fitBounds([[r[4][0], r[4][1]], [r[4][2], r[4][3]]], { padding: mobile.matches ? 40 : { top: 60, bottom: 60, left: 360, right: 60 }, maxZoom: 14 });
+      if (mobile.matches) collapse(true); };
+    ol.appendChild(li);
+  });
+  div.appendChild(ol);
+  return div;
+};
+const sect = t => { const h = document.createElement("h3"); h.textContent = t; return h; };
+ranks.append(sect("Paris arrondissements"), list("Greenest", RANKS.arr_top), list("Least green", RANKS.arr_bottom),
+             sect("Other communes"), list("Greenest", RANKS.com_top), list("Least green", RANKS.com_bottom));
+
+// Popups
+const pct = v => v == null ? "n/a" : (v < 1 && v > 0 ? "under 1" : Math.round(v)) + "%";
+const fmt = n => n == null ? "n/a" : Number(n).toLocaleString("en-US");
+function closePopups() { document.querySelectorAll(".maplibregl-popup").forEach(p => p.remove()); }
+function popup(m, e, layers) {
+  const f = m.queryRenderedFeatures(e.point, { layers })[0];
+  if (!f) return;
+  const p = f.properties, c = CELL[p.bivar];
+  const a = m.queryRenderedFeatures(e.point, { layers: ["areas-hit"] })[0]?.properties;
+  let html = c ? `<b><span class="cls" style="background:${c.color}"></span>${c.label}</b><br>` : "";
+  html += `Green: <b>${pct(p.green_pct)}</b> of land<br>Under buildings: <b>${pct(p.built_pct)}</b> of land<br>`;
+  if (p.water_pct >= 1) html += `Water: ${pct(p.water_pct)} of the hexagon<br>`;
+  html += `${fmt(p.buildings)} building${p.buildings == 1 ? "" : "s"}`;
+  if (a) html += `<div class="area"><b>${a.name}</b>: ${pct(a.green_pct)} green, ${pct(a.built_pct)} built` +
+                 (a.green_m2_per_resident != null ? `, ${fmt(Math.round(a.green_m2_per_resident))} m² of green per resident` : "") + `</div>`;
+  new maplibregl.Popup({ maxWidth: "250px" }).setLngLat(e.lngLat).setHTML(html).addTo(m);
+}
+map.on("click", e => popup(map, e, compare ? ["hex-green"] : BIVAR_IDS));
+function wireHover(m, getLayers) {
+  m.on("mousemove", e => {
+    const layers = typeof getLayers === "function" ? getLayers() : getLayers;
+    const f = m.queryRenderedFeatures(e.point, { layers: layers.filter(l => m.getLayer(l)) })[0];
+    m.getCanvas().style.cursor = f ? "pointer" : "";
+    if (m.getLayer("hover")) m.setFilter("hover", ["==", ["get", "h3"], f ? f.properties.h3 : ""]);
+  });
+}
+map.on("load", () => wireHover(map, () => compare ? ["hex-green"] : BIVAR_IDS));
+
+// Phones: the panel is a bottom sheet that can be folded away
+const panel = document.getElementById("panel"), toggleBtn = document.getElementById("toggle");
+function syncPanel() {
+  document.documentElement.style.setProperty("--panel-h", mobile.matches ? panel.offsetHeight + "px" : "0px");
+}
+function collapse(c) {
+  panel.classList.toggle("collapsed", c);
+  toggleBtn.textContent = c ? "Show legend" : "Hide legend";
+  toggleBtn.setAttribute("aria-expanded", String(!c));
+  syncPanel();
+}
+toggleBtn.onclick = () => collapse(!panel.classList.contains("collapsed"));
+if (mobile.matches) document.getElementById("rank-box").open = false;
+new ResizeObserver(syncPanel).observe(panel);
+mobile.addEventListener("change", syncPanel);
+</script>
+</body>
+</html>
