@@ -9,7 +9,8 @@
 <script src="maplibre-gl.js"></script>
 <script src="pmtiles.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Newsreader:ital,opsz,wght@0,6..72,500;1,6..72,400&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:ital,wght@0,400;0,500;1,400&family=DM+Sans:ital,opsz,wght@0,9..40,400;0,9..40,500;0,9..40,600;1,9..40,400&family=Playfair+Display:ital,wght@0,400;0,500;1,400&display=swap" rel="stylesheet">
 <style>
   html, body { margin: 0; height: 100%; font-family: Inter, system-ui, sans-serif; color: #222; overflow: hidden; }
   .map { position: absolute; inset: 0; }
@@ -89,6 +90,34 @@
     .tag { top: 10px; }
     .maplibregl-ctrl-bottom-right, .maplibregl-ctrl-bottom-left { bottom: var(--panel-h, 0px); }
     .swipe .knob { top: calc((100% - var(--panel-h, 0px)) / 2); }
+  }
+
+  /* RokPangolin type system: Bebas Neue for titles, labels, chips and numbers;
+     Playfair Display for subheads and accents; DM Sans for paragraphs;
+     DM Mono for captions, data, controls and credits. */
+  :root {
+    --display: "Bebas Neue", "Arial Narrow", Impact, sans-serif;
+    --accent: "Playfair Display", Georgia, "Times New Roman", serif;
+    --body: "DM Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --mono: "DM Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
+  }
+
+  html, body, .maplibregl-popup-content { font-family: var(--body); }
+  .kicker { font: 400 15px/1 var(--display); letter-spacing: .1em; }
+  h1 { font: 400 38px/.95 var(--display); letter-spacing: .01em; margin: 8px 0 6px; }
+  .sub { font-family: var(--accent); font-size: 14.5px; line-height: 1.4; }
+  .legend-title, .ranks h3 { font: 400 15px/1.1 var(--display); letter-spacing: .08em; }
+  details summary { font: 400 16px/1.2 var(--display); letter-spacing: .05em; }
+  .ranks .col-title { font: 400 14px/1.2 var(--display); letter-spacing: .05em; }
+  .views button, .toggle, .tag { font: 500 11px var(--mono); letter-spacing: 0; }
+  .axis-y, .axis-x, .ramp .ticks, .hint, .credits,
+  .maplibregl-popup-content .area { font-family: var(--mono); }
+  .hint, .credits { font-size: 10.5px; line-height: 1.5; }
+  .ranks .pc { font-family: var(--body); font-size: 10.5px; }
+  .maplibregl-ctrl-attrib, .maplibregl-ctrl-scale { font-family: var(--mono); font-size: 10px; }
+  @media (max-width: 600px) {
+    .kicker { font-size: 13px; }
+    h1 { font-size: 28px; margin: 4px 0 8px; }
   }
 </style>
 </head>
